@@ -16,6 +16,12 @@ export function revalidateJobOrderListCache(id: string) {
     revalidateTag(getJobOrderListIdTag(id), "max")
 }
 
+// For route handlers such as the Stripe webhook, where updateTag is not available.
+// Expires the cached job lists right away, so a paid order shows up on the next page load.
+export function expireJobOrderListCache() {
+    revalidateTag(getJobOrderListTag(), { expire: 0 })
+}
+
 export function updateJobOrderListCache(id: string) {
     updateTag(getJobOrderListTag())
     updateTag(getJobOrderListIdTag(id))

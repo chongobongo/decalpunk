@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm"
 import { db } from "@/db"
 import { OrdersTable } from "@/db/schemaDB"
 import { fulfillOrder } from "@/features/orders/fulfill-order"
+import { expireJobOrderListCache } from "@/features/admin/job-orders/orders-list/db/cache/job-order-list-cache"
 
 
 export async function POST(req: Request) {
@@ -60,6 +61,8 @@ event = getStripe().webhooks.constructEvent(body, sig, process.env.STRIPE_WEBHOO
           const [current] = await db.select().from(OrdersTable).where(eq(OrdersTable.id, orderId))
           if (current?.status === "paid") {
             await fulfillOrder(current)
+            // The admin job lists are cached, so tell them there is a new order
+            expireJobOrderListCache()
             console.log("WEBHOOK: fulfillOrder finished")
           }
         }
