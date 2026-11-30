@@ -1,0 +1,129 @@
+// features/admin/job-orders/processing/db/job-checks.ts
+// Everything the processing page needs to show a job and decide whether it can be closed.
+// closeJobAction runs the same checks again on the server, so this is for display only.
+
+import { asc, eq } from "drizzle-orm"
+
+import { db } from "@/db"
+import {
+    CustomStickersTable,
+    JobOrderProcessingTable,
+    JobOrdersTable,
+    OrderItemsTable,
+    OrdersTable,
+    UsersTable,
+} from "@/db/schemaDB"
+import { PAID_STATUSES } from "./job-helpers"
+
+export type JobContext = {
+    job: {
+        id: string
+        title: string | null
+        status: string
+        completedAt: Date | null
+        method: string | null
+        carrier: string | null
+        trackingNumber: string | null
+        pickupDate: string | null
+        closeNotes: string | null
+    }
+    order: { number: number; status: string; customer: string; email: string } | null
+    items: {
+        id: string
+        summary: string
+        quantity: string | null
+        img: string | null
+        stage: string | null // null: this item was never sent to processing
+        produced: number | null
+    }[]
+    checks: {
+        allSent: boolean
+        allDone: boolean
+        producedEntered: boolean
+        orderPaid: boolean
+    }
+    doneCount: number
+    blockedReason: string | null
+}
+
+export async function getJobCloseContext(jobOrderId: string): Promise<JobContext | null> {
+    const [job] = await db.select().from(JobOrdersTable).where(eq(JobOrdersTable.id, jobOrderId))
+    if (!job) return null
+
+    const stickers = await db
+        .select({
+            id: CustomStickersTable.id,
+            shape: CustomStickersTable.shape,
+            material: CustomStickersTable.material,
+            finish: CustomStickersTable.finish,
+            size: CustomStickersTable.size,
+            quantity: CustomStickersTable.quantity,
+            img: CustomStickersTable.img,
+        })
+        .from(CustomStickersTable)
+        .where(eq(CustomStickersTable.job_order_id, jobOrderId))
+        .orderBy(asc(CustomStickersTable.created_at))
+
+    const processing = await db
+        .select({
+            itemId: JobOrderProcessingTable.custom_sticker_id,
+            status: JobOrderProcessingTable.status,
+            produced: JobOrderProcessingTable.quantity_produced,
+        })
+        .from(JobOrderProcessingTable)
+        .where(eq(JobOrderProcessingTable.job_order_id, jobOrderId))
+    const processingByItem = new Map(processing.map((p) => [p.itemId, p]))
+
+    // The customer order this job came from, if it came from checkout
+    const [link] = await db
+        .select({
+            number: OrdersTable.order_number,
+            status: OrdersTable.status,
+            customer: UsersTable.name,
+            email: UsersTable.email,
+        })
+        .from(OrderItemsTable)
+        .innerJoin(OrdersTable, eq(OrderItemsTable.order_id, OrdersTable.id))
+        .innerJoin(UsersTable, eq(OrdersTable.user_id, UsersTable.id))
+        .where(eq(OrderItemsTable.job_order_id, jobOrderId))
+        .limit(1)
+
+    const items = stickers.map((sticker) => {
+        const p = processingByItem.get(sticker.id)
+        return {
+            id: sticker.id,
+            summary: [sticker.shape, sticker.material, sticker.finish, sticker.size].filter(Boolean).join(" · ") || "Sticker",
+            quantity: sticker.quantity,
+            img: sticker.img,
+            stage: p?.status ?? null,
+            produced: p?.produced ?? null,
+        }
+    })
+
+    const orderPaid = link ? PAID_STATUSES.includes(link.status) : true
+
+    return {
+        job: {
+            id: job.id,
+            title: job.job_title,
+            status: job.status,
+            completedAt: job.completed_at,
+            method: job.fulfillment_method,
+            carrier: job.carrier,
+            trackingNumber: job.tracking_number,
+            pickupDate: job.pickup_date,
+            closeNotes: job.close_notes,
+        },
+        order: link ?? null,
+        items,
+        checks: {
+            allSent: items.length > 0 && items.every((i) => i.stage != null),
+            allDone: items.length > 0 && items.every((i) => i.stage === "done"),
+            producedEntered: items.length > 0 && items.every((i) => i.produced != null),
+            orderPaid,
+        },
+        doneCount: items.filter((i) => i.stage === "done").length,
+        blockedReason:
+            link && !orderPaid ? `Order #${link.number} is ${link.status}, not paid. It can't be closed yet.` : null,
+    }
+}

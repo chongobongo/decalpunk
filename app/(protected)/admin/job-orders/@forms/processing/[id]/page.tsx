@@ -1,16 +1,21 @@
 // Processing Page - Admin
-// Save as page.tsx in app/(protected)/admin/job-orders/processing/[id]/
+// app\(protected)\admin\job-orders\@forms\processing\[id]\page.tsx
 // The [id] param is the STICKER ITEM id, the same id startProcessingAction redirects with.
+// This page shows the item, moves it through the stages, runs the close checks for its job, and closes the job.
 
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { eq } from "drizzle-orm"
+import type { ReactNode } from "react"
 import { z } from "zod"
 
 import { db } from "@/db"
-import { JobOrderProcessingTable } from "@/db/schemaDB"
+import { CustomStickersTable, JobOrderProcessingTable } from "@/db/schemaDB"
 import { getCurrentUser } from "@/services/clerk"
 import { Button } from "@/components/ui/button"
+import { ProcessingControls } from "@/features/admin/job-orders/processing/components/ProcessingControls"
+import { CloseJobForm, ReopenJobForm } from "@/features/admin/job-orders/processing/components/CloseJobForms"
+import { getJobCloseContext } from "@/features/admin/job-orders/processing/db/job-checks"
 
 export const dynamic = "force-dynamic"
 
@@ -56,6 +61,50 @@ function formatDate(date: Date | null) {
     })
 }
 
+const JOB_LABEL: Record<string, string> = {
+    new: "New",
+    in_production: "In production",
+    ready: "Ready to close",
+    completed: "Closed",
+    cancelled: "Cancelled",
+}
+
+const JOB_STYLE: Record<string, string> = {
+    new: "bg-slate-200 text-slate-800",
+    in_production: "bg-blue-100 text-blue-800",
+    ready: "bg-green-100 text-green-800",
+    completed: "bg-green-100 text-green-800",
+    cancelled: "bg-red-100 text-red-800",
+}
+
+function formatPickupDate(value: string) {
+    const [year, month, day] = value.split("-").map(Number)
+    if (!year || !month || !day) return value
+    return new Date(Date.UTC(year, month - 1, day, 12)).toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+    })
+}
+
+function Check({ done, children }: { done: boolean; children: ReactNode }) {
+    return (
+        <li className="flex items-start gap-2 text-sm">
+            <span
+                aria-hidden
+                className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                    done ? "bg-green-100 text-green-800" : "bg-slate-100 text-slate-500"
+                }`}
+            >
+                {done ? "✓" : "○"}
+            </span>
+            <span className={done ? "" : "text-muted-foreground"}>{children}</span>
+        </li>
+    )
+}
+
 export default async function ProcessingPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params
     if (!z.string().uuid().safeParse(id).success) notFound()
@@ -63,10 +112,53 @@ export default async function ProcessingPage({ params }: { params: Promise<{ id:
     const user = await getCurrentUser({ allData: true })
     if (user.userId == null || !ALLOWED_ROLES.includes(user.role)) notFound()
 
+    // The item this page is about: the id in the URL is the sticker item id
+    const item = await db.query.CustomStickersTable.findFirst({
+        where: eq(CustomStickersTable.id, id),
+        columns: {
+            id: true,
+            job_order_id: true,
+            product: true,
+            shape: true,
+            material: true,
+            finish: true,
+            size: true,
+            quantity: true,
+        },
+    })
+    if (item == null) notFound()
+
     const row = await db.query.JobOrderProcessingTable.findFirst({
         where: eq(JobOrderProcessingTable.custom_sticker_id, id),
     })
-    if (row == null) notFound()
+
+    // The item exists but was never sent to processing
+    if (row == null) {
+        return (
+            <main className="mx-auto flex w-full max-w-3xl flex-col items-center gap-4 p-6 text-center">
+                <h1 className="text-2xl font-bold">{item.product ?? "Sticker"}</h1>
+                <p className="text-muted-foreground">
+                    This item hasn&apos;t been sent to processing yet. Open the item and click Processing to start.
+                </p>
+                <Button asChild>
+                    <Link href={`/admin/job-orders/attributes/${item.id}`}>Open item</Link>
+                </Button>
+            </main>
+        )
+    }
+
+    const context = await getJobCloseContext(item.job_order_id)
+    if (context == null) notFound()
+    const { job, order, items: jobItems, checks } = context
+
+    // Was the item edited after it was sent? The print specs below are the ones from when it was sent.
+    const itemQuantity = Number(item.quantity) || 1
+    const edited =
+        (item.shape ?? "") !== (row.shape ?? "") ||
+        (item.material ?? "") !== (row.material ?? "") ||
+        (item.finish ?? "") !== (row.finish ?? "") ||
+        (item.size ?? "") !== (row.size_label ?? "") ||
+        itemQuantity !== row.quantity
 
     // A prepared print file wins over the customer's artwork
     const imageUrl = row.print_file_url ?? row.artwork_url
@@ -87,6 +179,10 @@ export default async function ProcessingPage({ params }: { params: Promise<{ id:
                     <p className="text-sm text-muted-foreground">
                         {row.shape} · {row.material} · {row.finish}
                     </p>
+                    <p className="text-sm text-muted-foreground">
+                        {order ? `Job #${order.number} · ` : ""}
+                        {job.title ?? "Untitled job"}
+                    </p>
                 </div>
                 <span
                     className={`rounded-full px-3 py-1 text-sm font-medium ${
@@ -96,6 +192,15 @@ export default async function ProcessingPage({ params }: { params: Promise<{ id:
                     {STATUS_LABEL[row.status] ?? row.status}
                 </span>
             </div>
+
+            {/* Stage buttons: print, finish, QC, hold, reprint */}
+            <ProcessingControls
+                itemId={row.custom_sticker_id}
+                status={row.status}
+                quantity={row.quantity}
+                quantityProduced={row.quantity_produced}
+                holdReason={row.hold_reason}
+            />
 
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
                 {/* Artwork viewer */}
@@ -138,6 +243,17 @@ export default async function ProcessingPage({ params }: { params: Promise<{ id:
 
                 {/* Print spec */}
                 <aside className="flex flex-col gap-4 rounded-lg border bg-white p-4">
+                    {edited ? (
+                        <div className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+                            <p className="font-medium">This item was edited after it was sent to processing.</p>
+                            <p className="mt-1">
+                                Now: {[item.shape, item.material, item.finish, item.size].filter(Boolean).join(" · ")} ·
+                                qty {itemQuantity}
+                            </p>
+                            <p className="mt-1">The specs below are from when it was sent.</p>
+                        </div>
+                    ) : null}
+
                     <h2 className="text-lg font-semibold">How to print</h2>
                     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
                         <dt className="text-muted-foreground">Material</dt>
@@ -209,6 +325,128 @@ export default async function ProcessingPage({ params }: { params: Promise<{ id:
                     ) : null}
                 </aside>
             </div>
+
+            {/* This job: its items, the close checks, and closing */}
+            <section className="flex flex-col gap-5 rounded-lg border bg-white p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                        <h2 className="text-lg font-semibold">
+                            {order ? `Job #${order.number} · ` : "Job · "}
+                            {job.title ?? "Untitled job"}
+                        </h2>
+                        <p className="text-sm text-muted-foreground">
+                            {order
+                                ? `${order.customer} · ${order.email} · order ${order.status.replace("_", " ")}`
+                                : "Created in the admin area, no customer order"}
+                        </p>
+                    </div>
+                    <span
+                        className={`rounded-full px-3 py-1 text-sm font-medium ${
+                            JOB_STYLE[job.status] ?? "bg-slate-200 text-slate-800"
+                        }`}
+                    >
+                        {JOB_LABEL[job.status] ?? job.status}
+                    </span>
+                </div>
+
+                <ul className="flex flex-col gap-2">
+                    {jobItems.map((jobItem) => {
+                        const current = jobItem.id === item.id
+                        return (
+                            <li
+                                key={jobItem.id}
+                                className={`flex flex-wrap items-center gap-3 rounded-md border p-2 ${
+                                    current ? "border-amber-300 bg-amber-50" : ""
+                                }`}
+                            >
+                                {jobItem.img ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                        src={jobItem.img}
+                                        alt=""
+                                        className="h-10 w-10 shrink-0 rounded border bg-white object-contain"
+                                    />
+                                ) : (
+                                    <div className="h-10 w-10 shrink-0 rounded border bg-slate-100" />
+                                )}
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-sm font-medium">{jobItem.summary}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        Qty {jobItem.quantity ?? "-"}
+                                        {jobItem.produced != null ? ` · ${jobItem.produced} produced` : ""}
+                                    </p>
+                                </div>
+                                <span
+                                    className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                                        jobItem.stage
+                                            ? (STATUS_STYLE[jobItem.stage] ?? "bg-slate-200 text-slate-800")
+                                            : "bg-slate-100 text-slate-500"
+                                    }`}
+                                >
+                                    {jobItem.stage ? (STATUS_LABEL[jobItem.stage] ?? jobItem.stage) : "Not sent"}
+                                </span>
+                                {current ? (
+                                    <span className="text-xs text-muted-foreground">This item</span>
+                                ) : (
+                                    <Link
+                                        className="text-sm underline"
+                                        href={
+                                            jobItem.stage
+                                                ? `/admin/job-orders/processing/${jobItem.id}`
+                                                : `/admin/job-orders/attributes/${jobItem.id}`
+                                        }
+                                    >
+                                        {jobItem.stage ? "Open" : "Edit"}
+                                    </Link>
+                                )}
+                            </li>
+                        )
+                    })}
+                </ul>
+
+                <div className="flex flex-col gap-2">
+                    <h3 className="text-sm font-semibold">Before this job can close</h3>
+                    <ul className="flex flex-col gap-2">
+                        <Check done={checks.allSent}>Every item has been sent to processing</Check>
+                        <Check done={checks.allDone}>
+                            Every item has passed QC ({context.doneCount} of {jobItems.length})
+                        </Check>
+                        <Check done={checks.producedEntered}>The quantity produced is entered for every item</Check>
+                        <Check done={checks.orderPaid}>
+                            {order ? `Order #${order.number} is paid` : "No customer order, so there's no payment to check"}
+                        </Check>
+                    </ul>
+                </div>
+
+                <hr />
+
+                {job.status === "ready" ? (
+                    <div className="flex flex-col gap-3">
+                        <h3 className="text-sm font-semibold">Close this job</h3>
+                        <CloseJobForm
+                            jobOrderId={job.id}
+                            hasCustomer={Boolean(order?.email)}
+                            blockedReason={context.blockedReason}
+                        />
+                    </div>
+                ) : job.status === "completed" ? (
+                    <div className="flex flex-col gap-3">
+                        <h3 className="text-sm font-semibold">This job is closed</h3>
+                        <p className="text-sm">
+                            {job.method === "pickup"
+                                ? `Pickup date: ${job.pickupDate ? formatPickupDate(job.pickupDate) : "-"}`
+                                : `${job.carrier ?? "Carrier"}, tracking ${job.trackingNumber ?? "-"}`}
+                            {job.completedAt ? ` · closed ${formatDate(job.completedAt)}` : ""}
+                        </p>
+                        {job.closeNotes ? <p className="text-sm text-muted-foreground">{job.closeNotes}</p> : null}
+                        <ReopenJobForm jobOrderId={job.id} />
+                    </div>
+                ) : (
+                    <p className="text-sm text-muted-foreground">
+                        The job can be closed here once every item has passed QC.
+                    </p>
+                )}
+            </section>
 
             <div>
                 <Button asChild variant="outline">

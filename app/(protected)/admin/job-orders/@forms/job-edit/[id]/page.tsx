@@ -3,12 +3,12 @@
 
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { eq } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 import { cacheTag } from "next/cache"
 
 import { db } from "@/db"
 import { getJobOrderListTag } from "@/features/admin/job-orders/orders-list/db/cache/job-order-list-cache"
-import { JobOrderListTable } from "@/db/schemaDB"
+import { JobOrderListTable, JobOrderProcessingTable } from "@/db/schemaDB"
 import { JobOrderIndex } from "@/features/admin/job-orders/edit-job/components/JobOrderIndex"
 
 
@@ -31,9 +31,13 @@ export default async function editJobOrdersPage({
         })),
     }
 
+    // Which items have been sent to processing, and the stage each one is at
+    const itemIds = job.jobOrders.flatMap((j) => j.customStickers.map((s) => s.id))
+    const processingStatus = await getProcessingStatuses(itemIds)
+
     return (
         <main>
-            <JobOrderIndex job={jobForIndex} />
+            <JobOrderIndex job={jobForIndex} processingStatus={processingStatus} />
         </main>
     )
 }
@@ -79,4 +83,25 @@ async function getJobOrder(id: string) {
             },
         },
     })
+}
+
+// The processing stage of each item, keyed by sticker item id. Items never sent are left out.
+// Same cache tag as above: every stage change refreshes it.
+async function getProcessingStatuses(itemIds: string[]): Promise<Record<string, string>> {
+    "use cache"
+    cacheTag(
+        getJobOrderListTag()
+    )
+
+    if (itemIds.length === 0) return {}
+
+    const rows = await db
+        .select({
+            itemId: JobOrderProcessingTable.custom_sticker_id,
+            status: JobOrderProcessingTable.status,
+        })
+        .from(JobOrderProcessingTable)
+        .where(inArray(JobOrderProcessingTable.custom_sticker_id, itemIds))
+
+    return Object.fromEntries(rows.map((row) => [row.itemId, row.status]))
 }

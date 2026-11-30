@@ -6,6 +6,7 @@ import {
   ClerkProvider,
 } from '@clerk/nextjs'
 import { CartProvider } from "@/features/cart/cartProvider";
+import { Toaster } from "@/components/ui/toaster";
 
 import "./globals.css";
 
@@ -26,6 +27,7 @@ export default function RootLayout({
     <html lang="en" className="[scrollbar-gutter:stable]">
 <body className="flex min-h-dvh flex-col overflow-x-clip">
         <CartProvider>{children}</CartProvider>
+        <Toaster />
       </body>
     </html>
   </ClerkProvider>
