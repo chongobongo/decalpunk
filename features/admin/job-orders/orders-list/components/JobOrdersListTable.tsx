@@ -41,11 +41,17 @@ function formatDate(date: Date) {
     })
 }
 
-export function JobOrdersListTable({ jobOrdersList }: { jobOrdersList: JobOrderListItem[] }) {
+export function JobOrdersListTable({
+    jobOrdersList,
+    emptyMessage = "No open job orders.",
+}: {
+    jobOrdersList: JobOrderListItem[]
+    emptyMessage?: string
+}) {
     if (jobOrdersList.length === 0) {
         return (
             <p className="rounded-lg border bg-white p-6 text-center text-muted-foreground">
-                No open job orders.
+                {emptyMessage}
             </p>
         )
     }

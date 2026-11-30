@@ -27,6 +27,17 @@ const STATUS_LABELS: Record<JobOrderStatus, string> = {
     cancelled: "Cancelled",
 }
 
+const STAGE_LABELS: Record<string, string> = {
+    queued: "Queued",
+    printing: "Printing",
+    printed: "Printed",
+    finishing: "Finishing",
+    qc: "QC",
+    done: "Done",
+    on_hold: "On hold",
+    reprint: "Reprint",
+}
+
 // Dates are formatted on the server, so pin the time zone (otherwise it uses the server's).
 const dateFormat = new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
@@ -61,12 +72,15 @@ function itemSummary(item: StickerItem) {
 
 export function JobOrderIndex({
     job,
+    processingStatus = {},
 }: {
     job: {
         id: string
         job_title?: string | null
         jobOrders: JobOrderRow[]
     }
+    // Stage of each item that has been sent to processing, keyed by item id
+    processingStatus?: Record<string, string>
 }) {
     return (
         <section className="flex flex-col gap-4 p-5">
@@ -118,7 +132,7 @@ export function JobOrderIndex({
                                         ) : (
                                             <ul className="flex flex-col gap-2">
                                                 {jobOrder.customStickers.map((item, index) => (
-                                                    <li key={item.id} className="flex items-center gap-4 text-sm">
+                                                    <li key={item.id} className="flex flex-wrap items-center gap-4 text-sm">
                                                         <span className="w-6 text-muted-foreground">{index + 1}.</span>
                                                         {item.img ? (
                                                             // eslint-disable-next-line @next/next/no-img-element
@@ -137,6 +151,18 @@ export function JobOrderIndex({
                                                             <span className="text-muted-foreground">{itemSummary(item)}</span>
                                                         </div>
                                                         <span className="ml-auto">Qty {item.quantity ?? "-"}</span>
+                                                        {processingStatus[item.id] ? (
+                                                            <>
+                                                                <span className="text-xs text-muted-foreground">
+                                                                    {STAGE_LABELS[processingStatus[item.id] ?? ""] ?? processingStatus[item.id]}
+                                                                </span>
+                                                                <Button asChild size="sm" variant="outline">
+                                                                    <Link href={`/admin/job-orders/processing/${item.id}`}>
+                                                                        Open in Processing
+                                                                    </Link>
+                                                                </Button>
+                                                            </>
+                                                        ) : null}
                                                         <Button asChild size="sm" className="bg-slate-900">
                                                             <Link href={`/admin/job-orders/attributes/${item.id}`}>
                                                                 <h3 className="text-slate-100 text-center text-md">Review</h3>
