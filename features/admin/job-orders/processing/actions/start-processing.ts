@@ -1,12 +1,13 @@
 // features/admin/job-orders/processing/actions/start-processing.ts
 "use server"
 
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { redirect } from "next/navigation"
 import { db } from "@/db"
 import { CustomStickersTable, JobOrdersTable, JobOrderProcessingTable } from "@/db/schemaDB"
 import { getCurrentUser } from "@/services/clerk"
 import { updateJobOrderListCache } from "@/features/admin/job-orders/orders-list/db/cache/job-order-list-cache"
+import { logEvent, syncOrderStatus } from "../db/job-helpers"
 
 function parseSize(label: string | null) {
     const m = label?.match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i)
@@ -18,6 +19,8 @@ const user = await getCurrentUser()
 if (user.userId == null || user.role !== "admin") {
     return { error: true as const, message: "Only an admin can start processing." }
 }
+
+    const actorId = user.userId
 
     const item = await db.query.CustomStickersTable.findFirst({
         where: eq(CustomStickersTable.id, itemId),
@@ -35,7 +38,7 @@ if (user.userId == null || user.role !== "admin") {
             : null
 
     await db.transaction(async (tx) => {
-        await tx
+        const inserted = await tx
             .insert(JobOrderProcessingTable)
             .values({
                 job_order_id: item.job_order_id,
@@ -56,11 +59,27 @@ if (user.userId == null || user.role !== "admin") {
                 effective_dpi: dpi,
             })
             .onConflictDoNothing({ target: JobOrderProcessingTable.custom_sticker_id })
+            .returning({ id: JobOrderProcessingTable.id })
 
+        // Only a job that is still new moves to in production. A job that is already
+        // ready or closed must not slide backwards when Processing is clicked again.
         await tx
             .update(JobOrdersTable)
             .set({ status: "in_production" })
-            .where(eq(JobOrdersTable.id, item.job_order_id))
+            .where(and(eq(JobOrdersTable.id, item.job_order_id), eq(JobOrdersTable.status, "new")))
+
+        // Log and update the customer order only the first time this item is sent
+        const created = inserted[0]
+        if (created) {
+            await logEvent(tx, {
+                jobOrderId: item.job_order_id,
+                processingId: created.id,
+                actorId,
+                type: "sent_to_processing",
+                to: "queued",
+            })
+            await syncOrderStatus(tx, item.job_order_id)
+        }
     })
 
     const listId = item.jobOrder.list_id
