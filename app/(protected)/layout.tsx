@@ -103,6 +103,10 @@ async function ProtectedNavbar() {
                         className="text-white hover:bg-accent/10 flex items-center px-2"
                         href="/admin/materials">Materials
                     </Link>
+                    <Link
+                        className="text-white hover:bg-accent/10 flex items-center px-2"
+                        href="/admin/vendors">Vendors
+                    </Link>
                     {!userId ? (
                         <div className="flex gap-4">
                             <SignInButton />
