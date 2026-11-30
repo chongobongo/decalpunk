@@ -60,6 +60,11 @@ export const JobOrderProcessingTable = pgTable(
         hold_reason: text(),
         reprint_count: integer().notNull().default(0),
 
+        // Close-out: what was actually made, and who passed QC
+        quantity_produced: integer(),
+        qc_passed_at: timestamp({ withTimezone: true }),
+        qc_passed_by: uuid().references(() => UsersTable.id, { onDelete: "set null" }),
+
         created_at,
         updated_at,
     },
@@ -68,6 +73,7 @@ export const JobOrderProcessingTable = pgTable(
         index("job_order_processing_assigned_idx").on(t.assigned_to),
         index("job_order_processing_job_order_idx").on(t.job_order_id),
         check("job_order_processing_quantity_positive", sql`${t.quantity} > 0 AND ${t.spare_count} >= 0`),
+        check("job_order_processing_produced_nonnegative", sql`${t.quantity_produced} IS NULL OR ${t.quantity_produced} >= 0`),
     ],
 )
 

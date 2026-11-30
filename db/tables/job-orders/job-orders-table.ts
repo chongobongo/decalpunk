@@ -1,7 +1,7 @@
 // job-orders-table.ts - Job Orders Table
 // db\tables\job-orders\job-orders-table.ts
 
-import { index, integer, pgEnum, pgTable, text, uuid } from "drizzle-orm/pg-core"
+import { date, index, integer, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core"
 import { id, created_at, updated_at } from "@/db/schemaHelpers"
 import { relations } from "drizzle-orm"
 import { UsersTable } from "../user-table"
@@ -23,6 +23,10 @@ export const jobOrderStatusEnum = pgEnum("job_order_status", [
     "cancelled",
 ])
 
+// How a finished job leaves the shop
+export const jobOrderFulfillmentEnum = pgEnum("job_order_fulfillment", ["ship", "pickup"])
+
+export type JobOrderFulfillment = (typeof jobOrderFulfillmentEnum.enumValues)[number]
 export type JobOrderProductType = (typeof jobOrderProductTypeEnum.enumValues)[number]
 export type JobOrderStatus = (typeof jobOrderStatusEnum.enumValues)[number]
 
@@ -35,6 +39,16 @@ export const JobOrdersTable = pgTable("job_orders", {
     item_count: integer("item_count").notNull().default(1),
     status: jobOrderStatusEnum("status").notNull().default("new"),
     thumbnail_img: text("thumbnail_img"),
+
+    // Close-out
+    completed_at: timestamp("completed_at", { withTimezone: true }),
+    completed_by: uuid("completed_by").references(() => UsersTable.id, { onDelete: "set null" }),
+    fulfillment_method: jobOrderFulfillmentEnum("fulfillment_method"),
+    carrier: varchar("carrier"),
+    tracking_number: varchar("tracking_number"),
+    shipped_at: timestamp("shipped_at", { withTimezone: true }),
+    pickup_date: date("pickup_date", { mode: "string" }),
+    close_notes: text("close_notes"),
     created_at,
     updated_at,
 }, (t) => [
