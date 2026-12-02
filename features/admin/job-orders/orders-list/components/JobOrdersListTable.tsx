@@ -1,5 +1,6 @@
 // Job Orders List Table
 // features\admin\job-orders\orders-list\components\JobOrdersListTable.tsx
+// Two columns, Job and Status, so it fits a narrow panel. Everything else sits under the job number.
 
 import Link from "next/link"
 
@@ -62,16 +63,14 @@ export function JobOrdersListTable({
                 <TableHeader>
                     <TableRow>
                         <TableHead>Job</TableHead>
-                        <TableHead className="hidden md:table-cell">Customer</TableHead>
-                        <TableHead className="hidden sm:table-cell">Items</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="hidden lg:table-cell">Created</TableHead>
+                        <TableHead className="text-right">Status</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
                     {jobOrdersList.map((item) => (
                         <TableRow key={item.id} className="hover:bg-slate-50">
-                            <TableCell>
+                            {/* w-full max-w-0 lets this cell take the spare width and cut long text short */}
+                            <TableCell className="w-full max-w-0">
                                 <Link
                                     href={`/admin/job-orders/job-edit/${item.id}`}
                                     className="flex min-w-0 items-center gap-3"
@@ -87,24 +86,22 @@ export function JobOrdersListTable({
                                         <div className="h-12 w-12 shrink-0 rounded border bg-slate-100" />
                                     )}
                                     <div className="min-w-0">
-<p className="truncate font-medium">
-    {item.order_number != null
-        ? `#${item.order_number}`
-        : (item.job_title ?? "Untitled job")}
-</p>
-                                        {/* Shown here on small screens, where the columns are hidden */}
-                                        <p className="truncate text-sm text-muted-foreground md:hidden">
+                                        <p className="truncate font-medium">
+                                            {item.order_number != null
+                                                ? `Job #${item.order_number}`
+                                                : `Job: ${item.job_title ?? "Untitled"}`}
+                                        </p>
+                                        <p className="truncate text-sm text-muted-foreground">
                                             {item.customer ?? "Unknown customer"} · {item.item_count}{" "}
                                             {item.item_count === 1 ? "item" : "items"}
+                                        </p>
+                                        <p className="truncate text-xs text-muted-foreground">
+                                            {formatDate(item.created_at)}
                                         </p>
                                     </div>
                                 </Link>
                             </TableCell>
-                            <TableCell className="hidden md:table-cell">
-                                {item.customer ?? "Unknown customer"}
-                            </TableCell>
-                            <TableCell className="hidden sm:table-cell">{item.item_count}</TableCell>
-                            <TableCell>
+                            <TableCell className="text-right">
                                 <span
                                     className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${
                                         STATUS_STYLE[item.status] ?? "bg-slate-200 text-slate-800"
@@ -112,9 +109,6 @@ export function JobOrdersListTable({
                                 >
                                     {STATUS_LABEL[item.status] ?? item.status}
                                 </span>
-                            </TableCell>
-                            <TableCell className="hidden lg:table-cell">
-                                {formatDate(item.created_at)}
                             </TableCell>
                         </TableRow>
                     ))}
