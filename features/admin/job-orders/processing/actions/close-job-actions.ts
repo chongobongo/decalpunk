@@ -47,7 +47,12 @@ const closeSchema = z.discriminatedUnion("method", [
 
 type CloseInput = z.infer<typeof closeSchema>
 
-type Linked = { orderNumber: number; customerId: string }
+type Linked = {
+    orderNumber: number
+    customerId: string | null
+    contactName: string | null
+    contactEmail: string | null
+}
 type TxOutcome = { result: ActionResult; linked: Linked | null; jobTitle: string }
 
 const stop = (message: string): TxOutcome => ({ result: fail(message), linked: null, jobTitle: "" })
@@ -128,7 +133,14 @@ export async function closeJobAction(jobOrderId: string, input: unknown): Promis
 
         return {
             result: ok("Job closed."),
-            linked: order ? { orderNumber: order.order_number, customerId: order.user_id } : null,
+            linked: order
+                ? {
+                      orderNumber: order.order_number,
+                      customerId: order.user_id,
+                      contactName: order.customer_name,
+                      contactEmail: order.customer_email,
+                  }
+                : null,
             jobTitle: job.job_title ?? "Your order",
         }
     })
@@ -140,6 +152,8 @@ export async function closeJobAction(jobOrderId: string, input: unknown): Promis
     if (data.notifyCustomer && outcome.linked) {
         const sent = await emailCustomer({
             customerId: outcome.linked.customerId,
+            contactName: outcome.linked.contactName,
+            contactEmail: outcome.linked.contactEmail,
             orderNumber: outcome.linked.orderNumber,
             jobOrderId,
             jobTitle: outcome.jobTitle,
@@ -152,18 +166,27 @@ export async function closeJobAction(jobOrderId: string, input: unknown): Promis
 }
 
 async function emailCustomer(args: {
-    customerId: string
+    customerId: string | null
+    contactName: string | null
+    contactEmail: string | null
     orderNumber: number
     jobOrderId: string
     jobTitle: string
     data: CloseInput
 }) {
     try {
-        const [customer] = await db
-            .select({ email: UsersTable.email, name: UsersTable.name })
-            .from(UsersTable)
-            .where(eq(UsersTable.id, args.customerId))
-        if (!customer?.email) return false
+        // The order's own contact details come first (a walk-in has no account), then the account
+        let to = args.contactEmail
+        let name = args.contactName
+        if (!to && args.customerId) {
+            const [customer] = await db
+                .select({ email: UsersTable.email, name: UsersTable.name })
+                .from(UsersTable)
+                .where(eq(UsersTable.id, args.customerId))
+            to = customer?.email ?? null
+            name = name ?? customer?.name ?? null
+        }
+        if (!to) return false
 
         const items = await db
             .select({
@@ -176,8 +199,8 @@ async function emailCustomer(args: {
             .where(eq(JobOrderProcessingTable.job_order_id, args.jobOrderId))
 
         const result = await sendJobClosedEmail({
-            to: customer.email,
-            customerName: customer.name,
+            to,
+            customerName: name ?? "Customer",
             orderNumber: args.orderNumber,
             jobTitle: args.jobTitle,
             method: args.data.method,

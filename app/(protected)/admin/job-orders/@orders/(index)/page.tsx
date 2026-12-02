@@ -78,14 +78,19 @@ async function getOpenJobOrders(): Promise<JobOrderListItem[]> {
                   .select({
                       job_order_id: OrderItemsTable.job_order_id,
                       order_number: OrdersTable.order_number,
+                      customer_name: OrdersTable.customer_name,
                   })
                   .from(OrderItemsTable)
                   .innerJoin(OrdersTable, eq(OrderItemsTable.order_id, OrdersTable.id))
                   .where(inArray(OrderItemsTable.job_order_id, jobIds))
 
     const orderNumberByJob = new Map<string, number>()
+    const customerNameByJob = new Map<string, string>()
     for (const link of orderLinks) {
-        if (link.job_order_id != null) orderNumberByJob.set(link.job_order_id, link.order_number)
+        if (link.job_order_id != null) {
+            orderNumberByJob.set(link.job_order_id, link.order_number)
+            if (link.customer_name) customerNameByJob.set(link.job_order_id, link.customer_name)
+        }
     }
 
     const jobsByList = new Map<string, typeof jobs>()
@@ -105,7 +110,7 @@ async function getOpenJobOrders(): Promise<JobOrderListItem[]> {
             return {
                 id: list.id,
                 job_title: list.job_title,
-                customer: list.customer,
+                customer: listJobs.map((j) => customerNameByJob.get(j.id)).find((n) => n != null) ?? list.customer,
                 created_at: list.created_at,
                 item_count: listJobs.length,
                 thumbnail: listJobs.find((j) => j.thumbnail_img)?.thumbnail_img ?? null,

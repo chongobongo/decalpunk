@@ -48,6 +48,8 @@ event = getStripe().webhooks.constructEvent(body, sig, process.env.STRIPE_WEBHOO
                 .update(OrdersTable)
                 .set({
                   status: "paid",
+                  payment_status: "paid",
+                  payment_method: "stripe",
                   paid_at: new Date(),
                   stripe_payment_intent_id: typeof s.payment_intent === "string" ? s.payment_intent : null,
                 })

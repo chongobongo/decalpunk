@@ -2,7 +2,7 @@
 // Everything the processing page needs to show a job and decide whether it can be closed.
 // closeJobAction runs the same checks again on the server, so this is for display only.
 
-import { asc, eq } from "drizzle-orm"
+import { asc, eq, sql } from "drizzle-orm"
 
 import { db } from "@/db"
 import {
@@ -27,7 +27,14 @@ export type JobContext = {
         pickupDate: string | null
         closeNotes: string | null
     }
-    order: { number: number; status: string; customer: string; email: string } | null
+    order: {
+        number: number
+        status: string
+        customer: string
+        email: string
+        paymentStatus: string
+        dueDate: string | null
+    } | null
     items: {
         id: string
         summary: string
@@ -79,12 +86,15 @@ export async function getJobCloseContext(jobOrderId: string): Promise<JobContext
         .select({
             number: OrdersTable.order_number,
             status: OrdersTable.status,
-            customer: UsersTable.name,
-            email: UsersTable.email,
+            // The order's own contact details first (walk-ins have no account), then the account
+            customer: sql<string>`coalesce(${OrdersTable.customer_name}, ${UsersTable.name}, 'Customer')`,
+            email: sql<string>`coalesce(${OrdersTable.customer_email}, ${UsersTable.email}, '')`,
+            paymentStatus: OrdersTable.payment_status,
+            dueDate: OrdersTable.due_date,
         })
         .from(OrderItemsTable)
         .innerJoin(OrdersTable, eq(OrderItemsTable.order_id, OrdersTable.id))
-        .innerJoin(UsersTable, eq(OrdersTable.user_id, UsersTable.id))
+        .leftJoin(UsersTable, eq(OrdersTable.user_id, UsersTable.id))
         .where(eq(OrderItemsTable.job_order_id, jobOrderId))
         .limit(1)
 

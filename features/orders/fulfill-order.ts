@@ -7,7 +7,11 @@ import { OrderItemsTable } from "@/db/schemaDB"
 import { insertCustomStickerOrdersTx } from "@/features/products/custom-stickers/db/custom-sticker-db"
 import type { ImageMetadata } from "@/lib/getImageMetadata"
 
-export async function fulfillOrder(order: { id: string; user_id: string }) {
+export async function fulfillOrder(order: { id: string; user_id: string | null }, ownerId?: string) {
+  // Online orders belong to their customer. An admin order for a walk-in is owned by the admin who made it.
+  const owner = order.user_id ?? ownerId
+  if (!owner) throw new Error("fulfillOrder needs an owner for the job list")
+
   await db.transaction(async (tx) => {
     // Lock the items that have no job order yet, so a retried webhook can't create duplicates
     const items = await tx
@@ -29,9 +33,9 @@ export async function fulfillOrder(order: { id: string; user_id: string }) {
         quantity: String(i.quantity),
         img: i.image_url,
         image_metadata: (i.image_metadata as ImageMetadata | null) ?? null,
-        user_id: order.user_id,
+        user_id: owner,
       })),
-      order.user_id,
+      owner,
     )
 
     // lineItems come back in the same order as items

@@ -3,7 +3,7 @@
 // Lists jobs that are ready to close (every item passed QC), with a ship or pickup form,
 // and recently closed jobs, which can be reopened.
 
-import { and, asc, count, desc, eq, gte, inArray } from "drizzle-orm"
+import { and, asc, count, desc, eq, gte, inArray, sql } from "drizzle-orm"
 import { Protest_Strike } from "next/font/google"
 
 import { db } from "@/db"
@@ -111,12 +111,12 @@ export default async function CloseForm() {
             job_order_id: OrderItemsTable.job_order_id,
             order_number: OrdersTable.order_number,
             order_status: OrdersTable.status,
-            customer: UsersTable.name,
-            email: UsersTable.email,
+            customer: sql<string>`coalesce(${OrdersTable.customer_name}, ${UsersTable.name}, 'Customer')`,
+            email: sql<string>`coalesce(${OrdersTable.customer_email}, ${UsersTable.email}, '')`,
           })
           .from(OrderItemsTable)
           .innerJoin(OrdersTable, eq(OrderItemsTable.order_id, OrdersTable.id))
-          .innerJoin(UsersTable, eq(OrdersTable.user_id, UsersTable.id))
+          .leftJoin(UsersTable, eq(OrdersTable.user_id, UsersTable.id))
           .where(inArray(OrderItemsTable.job_order_id, jobIds))
 
   const itemsByJob = new Map<string, typeof items>()
