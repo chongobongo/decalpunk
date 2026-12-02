@@ -2,7 +2,7 @@
 // db\tables\orders\orders-table.ts
 
 import { id, created_at, updated_at } from "@/db/schemaHelpers"
-import { check, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core"
+import { check, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core"
 import { relations, sql } from "drizzle-orm"
 import { UsersTable } from "../user-table"
 import { ProductsTable } from "../products/products-table"
@@ -11,14 +11,23 @@ import { JobOrdersTable } from "../job-orders/job-orders-table"
 
 export const orderStatusEnum = pgEnum("order_status", [
   "pending", "paid", "in_production", "shipped", "completed", "cancelled", "refunded",
+  // An admin order that is accepted for production without being paid yet (pay later, or comped)
+  "open",
 ])
+
+// Where the order came from
+export const orderSourceEnum = pgEnum("order_source", ["online", "admin"])
+
+// The money side, kept apart from where the order is in production
+export const paymentStatusEnum = pgEnum("payment_status", ["unpaid", "paid", "comped", "refunded"])
 
 export const OrdersTable = pgTable(
   "orders",
   {
     id,
     order_number: integer().generatedAlwaysAsIdentity({ startWith: 1001 }),
-    user_id: uuid().notNull().references(() => UsersTable.id, { onDelete: "restrict" }),
+    // Empty for a walk-in customer who has no account. The contact details below are the customer then.
+    user_id: uuid().references(() => UsersTable.id, { onDelete: "restrict" }),
     status: orderStatusEnum().notNull().default("pending"),
     total_cents: integer().notNull(),
     currency: varchar().notNull().default("usd"),
@@ -26,6 +35,21 @@ export const OrdersTable = pgTable(
     stripe_payment_intent_id: varchar(),
     paid_at: timestamp(),
     notes: text(),
+
+    // Where it came from, and how it is paid
+    source: orderSourceEnum().notNull().default("online"),
+    payment_status: paymentStatusEnum().notNull().default("unpaid"),
+    payment_method: varchar(),      // stripe, cash, check, card, invoice, comp
+    payment_reference: varchar(),   // a check number, a receipt number, ...
+    due_date: date({ mode: "string" }),
+    comp_reason: text(),
+    quoted_cents: integer(),        // the system price, kept when the charge differs (comped orders)
+    created_by: uuid().references(() => UsersTable.id, { onDelete: "set null" }),
+
+    // The customer as entered, so a walk-in without an account still has a name and email
+    customer_name: varchar(),
+    customer_email: varchar(),
+    customer_phone: varchar(),
     created_at,
     updated_at,
   },
