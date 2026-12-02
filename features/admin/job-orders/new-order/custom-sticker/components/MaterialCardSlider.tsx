@@ -1,5 +1,6 @@
 // Material Card Slider - Component
 // features\admin\job-orders\new-order\custom-sticker\components\MaterialCardSlider.tsx
+// Fills the width it is given. The slider, a swipe, or the trackpad all scroll the cards.
 
 "use client"
 import { useRef, useState } from "react"
@@ -26,6 +27,7 @@ export function MaterialCardSlider({
     const scrollRef = useRef<HTMLDivElement>(null)
     const [sliderValue, setSliderValue] = useState([0])
 
+    // The slider moves the cards
     function handleSliderChange(val: number[]) {
         setSliderValue(val)
         if (scrollRef.current && val[0] !== undefined) {
@@ -34,28 +36,32 @@ export function MaterialCardSlider({
         }
     }
 
+    // Swiping or scrolling the cards moves the slider
+    function handleScroll() {
+        const el = scrollRef.current
+        if (!el) return
+        const maxScroll = el.scrollWidth - el.clientWidth
+        setSliderValue([maxScroll > 0 ? Math.round((el.scrollLeft / maxScroll) * 100) : 0])
+    }
+
     return (
-        <div className="flex flex-col gap-3 w-[740px]">
-            {/* Outer clip — exactly 4 cards wide */}
-            <div className="overflow-x-hidden w-full">
-                {/* Inner scrollable row */}
-                <div
-                    ref={scrollRef}
-                    className="flex flex-row gap-3 overflow-x-hidden scroll-smooth"
-                >
-                    {materials.map((item) => (
-                        <div key={item.id} className="min-w-[176px]">
-                            <MaterialCardCustomSticker
-                                material={{ id: item.id, header: item.material, image: item.img, price: item.price }}
-                                onClick={() => onChange(item.id)}
-                                selected={value === item.id}
-                            />
-                        </div>
-                    ))}
-                </div>
+        <div className="flex w-full min-w-0 flex-col gap-3">
+            <div
+                ref={scrollRef}
+                onScroll={handleScroll}
+                className="flex flex-row gap-3 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+                {materials.map((item) => (
+                    <div key={item.id} className="shrink-0">
+                        <MaterialCardCustomSticker
+                            material={{ id: item.id, header: item.material, image: item.img, price: item.price }}
+                            onClick={() => onChange(item.id)}
+                            selected={value === item.id}
+                        />
+                    </div>
+                ))}
             </div>
 
-            {/* Radix Slider */}
             {materials.length > 0 && (
                 <Slider.Root
                     value={sliderValue}
@@ -63,13 +69,13 @@ export function MaterialCardSlider({
                     min={0}
                     max={100}
                     step={1}
-                    className="relative flex items-center w-full h-5"
+                    className="relative flex h-5 w-full items-center"
                 >
-                    <Slider.Track className="relative bg-gray-200 rounded-full h-1 w-full">
-                        <Slider.Range className="absolute bg-amber-500 rounded-full h-full" />
+                    <Slider.Track className="relative h-1 w-full rounded-full bg-gray-200">
+                        <Slider.Range className="absolute h-full rounded-full bg-amber-500" />
                     </Slider.Track>
                     <Slider.Thumb
-                        className="block w-4 h-4 bg-amber-500 rounded-full shadow hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                        className="block h-4 w-4 rounded-full bg-amber-500 shadow hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-400"
                         aria-label="Material scroll"
                     />
                 </Slider.Root>
