@@ -8,6 +8,7 @@ import { getCurrentUser } from "@/services/clerk"
 import { getAdminMetrics } from "@/features/admin/dashboard/db/get-metrics"
 import { StatCard } from "@/features/admin/dashboard/components/StatCard"
 import { Button } from "@/components/ui/button"
+import { CreateUserDialog } from "@/features/admin/users/components/CreateUserDialog"
 
 export const dynamic = "force-dynamic"
 
@@ -47,13 +48,17 @@ export default async function AdminPage() {
             <h1 className={`${protestFont.className} text-3xl sm:text-4xl`}>Admin</h1>
             <p className="mt-1 text-sm text-muted-foreground">How the shop is doing right now.</p>
           </div>
-          <Button asChild className="mt-6 bg-green-600 hover:bg-green-500">
-            <Link href="/admin/financial">
-              <h3 className="text-white text-xl font-bold">
-                Financial
-              </h3>
-            </Link>
-          </Button>
+          {/* The two buttons sit together at the right, instead of being spread across the header */}
+          <div className="flex flex-wrap items-start gap-3">
+            <CreateUserDialog />
+            <Button asChild className="mt-6 bg-green-600 hover:bg-green-500">
+              <Link href="/admin/financial">
+                <h3 className="text-white text-xl font-bold">
+                  Financial
+                </h3>
+              </Link>
+            </Button>
+          </div>
         </header>
 
         <section className="flex flex-col gap-3">
