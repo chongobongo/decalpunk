@@ -80,6 +80,13 @@ export function CustomStickerForm({
             paymentReference: "",
             dueDate: "",
             compReason: "",
+            fulfillment: "ship",
+            shipName: "",
+            shipLine1: "",
+            shipLine2: "",
+            shipCity: "",
+            shipState: "",
+            shipZip: "",
         },
     })
 
@@ -97,6 +104,11 @@ export function CustomStickerForm({
     const paymentMethod = form.watch("paymentMethod")
     const dueDate = form.watch("dueDate")
     const compReason = form.watch("compReason")
+    const fulfillment = form.watch("fulfillment")
+    const shipLine1 = form.watch("shipLine1")
+    const shipCity = form.watch("shipCity")
+    const shipState = form.watch("shipState")
+    const shipZip = form.watch("shipZip")
 
     // Every material across all products, so the Material dropdown works before a product is picked
     const allMaterials = useMemo(() => {
@@ -156,6 +168,10 @@ export function CustomStickerForm({
         customerMode === "walkin" && walkInName.trim().length < 2 && "customer name",
         paymentMode === "paid" && !paymentMethod && "payment method",
         paymentMode === "later" && !dueDate && "due date",
+        fulfillment === "ship" && shipLine1.trim().length < 3 && "street address",
+        fulfillment === "ship" && shipCity.trim().length < 2 && "city",
+        fulfillment === "ship" && !/^[A-Za-z]{2}$/.test(shipState.trim()) && "state",
+        fulfillment === "ship" && !/^\d{5}(-\d{4})?$/.test(shipZip.trim()) && "ZIP code",
         paymentMode === "comp" && compReason.trim().length < 3 && "reason for no charge",
     ].filter((name): name is string => Boolean(name))
 
@@ -414,6 +430,80 @@ export function CustomStickerForm({
                                     </FormItem>
                                 )} />
                             </div>
+                        )}
+                    </section>
+
+                    {/* Delivery */}
+                    <section id="delivery" className="flex flex-col gap-4 rounded-xl bg-slate-200 p-4">
+                        <h4 className="text-sm font-semibold">Delivery</h4>
+
+                        <div className="flex flex-wrap gap-2" role="group" aria-label="How does the order leave the shop?">
+                            <Button
+                                type="button"
+                                variant={fulfillment === "ship" ? "default" : "outline"}
+                                onClick={() => form.setValue("fulfillment", "ship")}
+                            >
+                                Ship
+                            </Button>
+                            <Button
+                                type="button"
+                                variant={fulfillment === "pickup" ? "default" : "outline"}
+                                onClick={() => form.setValue("fulfillment", "pickup")}
+                            >
+                                Pickup
+                            </Button>
+                        </div>
+
+                        {fulfillment === "ship" ? (
+                            <div className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-4">
+                                <FormField control={form.control} name="shipName" render={({ field }) => (
+                                    <FormItem className="min-w-0">
+                                        <FormLabel>Ship to name (optional)</FormLabel>
+                                        <FormControl><input className={inputClass} autoComplete="off" {...field} /></FormControl>
+                                        <p className="text-xs text-gray-600">Uses the customer's name if left blank.</p>
+                                        <FormMessage />
+                                    </FormItem>
+                                )} />
+                                <FormField control={form.control} name="shipLine1" render={({ field }) => (
+                                    <FormItem className="min-w-0">
+                                        <FormLabel>Street address</FormLabel>
+                                        <FormControl><input className={inputClass} autoComplete="off" {...field} /></FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )} />
+                                <FormField control={form.control} name="shipLine2" render={({ field }) => (
+                                    <FormItem className="min-w-0">
+                                        <FormLabel>Apartment, suite, etc. (optional)</FormLabel>
+                                        <FormControl><input className={inputClass} autoComplete="off" {...field} /></FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )} />
+                                <FormField control={form.control} name="shipCity" render={({ field }) => (
+                                    <FormItem className="min-w-0">
+                                        <FormLabel>City</FormLabel>
+                                        <FormControl><input className={inputClass} autoComplete="off" {...field} /></FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )} />
+                                <FormField control={form.control} name="shipState" render={({ field }) => (
+                                    <FormItem className="min-w-0">
+                                        <FormLabel>State</FormLabel>
+                                        <FormControl>
+                                            <input className={`${inputClass} uppercase`} maxLength={2} placeholder="CA" autoComplete="off" {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )} />
+                                <FormField control={form.control} name="shipZip" render={({ field }) => (
+                                    <FormItem className="min-w-0">
+                                        <FormLabel>ZIP code</FormLabel>
+                                        <FormControl><input className={inputClass} inputMode="numeric" autoComplete="off" {...field} /></FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )} />
+                            </div>
+                        ) : (
+                            <p className="text-sm text-gray-600">Pickup: no address needed. The customer collects the order at the shop.</p>
                         )}
                     </section>
 

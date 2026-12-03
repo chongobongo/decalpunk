@@ -102,6 +102,20 @@ export async function createAdminOrderAction(formData: FormData): Promise<AdminO
     }
     const imageUrl = uploaded.data.ufsUrl
 
+    // Where it ships. Pickup orders have no address.
+    const shipping =
+        data.fulfillment === "ship"
+            ? {
+                  shipping_name: orNull(data.shipName) ?? customer.name,
+                  shipping_line1: data.shipLine1,
+                  shipping_line2: orNull(data.shipLine2),
+                  shipping_city: data.shipCity,
+                  shipping_state: data.shipState,
+                  shipping_postal_code: data.shipZip,
+                  shipping_country: "US",
+              }
+            : {}
+
     const paid = data.paymentMode === "paid"
     const comped = data.paymentMode === "comp"
     const now = new Date()
@@ -112,6 +126,8 @@ export async function createAdminOrderAction(formData: FormData): Promise<AdminO
             .values({
                 user_id: customer.userId,
                 source: "admin",
+                fulfillment_method: data.fulfillment,
+                ...shipping,
                 // An order paid now starts as paid. Pay later and no charge start as open.
                 status: paid ? "paid" : "open",
                 payment_status: paid ? "paid" : comped ? "comped" : "unpaid",
