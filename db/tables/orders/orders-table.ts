@@ -7,7 +7,7 @@ import { relations, sql } from "drizzle-orm"
 import { UsersTable } from "../user-table"
 import { ProductsTable } from "../products/products-table"
 import { MaterialsTable } from "../materials/materials-ai"
-import { JobOrdersTable } from "../job-orders/job-orders-table"
+import { JobOrdersTable, jobOrderFulfillmentEnum } from "../job-orders/job-orders-table"
 
 export const orderStatusEnum = pgEnum("order_status", [
   "pending", "paid", "in_production", "shipped", "completed", "cancelled", "refunded",
@@ -50,6 +50,16 @@ export const OrdersTable = pgTable(
     customer_name: varchar(),
     customer_email: varchar(),
     customer_phone: varchar(),
+
+    // How it leaves the shop, and where it ships. Online orders always ship. An admin picks ship or pickup.
+    fulfillment_method: jobOrderFulfillmentEnum(),
+    shipping_name: varchar(),
+    shipping_line1: varchar(),
+    shipping_line2: varchar(),
+    shipping_city: varchar(),
+    shipping_state: varchar(),
+    shipping_postal_code: varchar(),
+    shipping_country: varchar(),
     created_at,
     updated_at,
   },
