@@ -13,6 +13,7 @@ import {
     UsersTable,
 } from "@/db/schemaDB"
 import { sendJobClosedEmail } from "../email/job-closed-email"
+import { isCompleteAddress } from "@/features/admin/job-orders/shipping/shipping-address"
 import {
     ADMIN_ONLY,
     PAID_STATUSES,
@@ -35,6 +36,8 @@ const closeSchema = z.discriminatedUnion("method", [
         carrier: z.string().trim().min(2, "Enter the carrier.").max(60, "Carrier name is too long."),
         trackingNumber: z.string().trim().min(4, "Enter the tracking number.").max(80, "Tracking number is too long."),
         notes: notesSchema,
+        // Needed only when the job has no shipping address on file
+        addressBypassReason: z.string().trim().max(300, "Keep the reason under 300 characters.").optional(),
         notifyCustomer: z.boolean(),
     }),
     z.object({
@@ -101,6 +104,34 @@ export async function closeJobAction(jobOrderId: string, input: unknown): Promis
             return stop(`Order #${order.order_number} is ${order.status}, not paid. A job can only close once its order is paid.`)
         }
 
+        // A job that ships needs an address, or a reason it is being closed without one
+        let noAddressReason: string | null = null
+        if (data.method === "ship") {
+            const hasAddress =
+                order != null &&
+                isCompleteAddress({
+                    line1: order.shipping_line1,
+                    city: order.shipping_city,
+                    state: order.shipping_state,
+                    postalCode: order.shipping_postal_code,
+                })
+            if (!hasAddress) {
+                const reason = data.addressBypassReason ?? ""
+                if (reason.length < 3) {
+                    return stop("This job has no shipping address. Add one, or close it anyway with a reason.")
+                }
+                noAddressReason = reason
+            }
+        }
+
+        const closeNote =
+            data.method === "ship"
+                ? `Shipped via ${data.carrier}, tracking ${data.trackingNumber}`
+                : `Pickup on ${data.pickupDate}`
+        const savedNotes = [data.notes, noAddressReason ? `Closed without a shipping address: ${noAddressReason}` : null]
+            .filter(Boolean)
+            .join("\n")
+
         const now = new Date()
         await tx
             .update(JobOrdersTable)
@@ -113,7 +144,7 @@ export async function closeJobAction(jobOrderId: string, input: unknown): Promis
                 tracking_number: data.method === "ship" ? data.trackingNumber : null,
                 shipped_at: data.method === "ship" ? now : null,
                 pickup_date: data.method === "pickup" ? data.pickupDate : null,
-                close_notes: data.notes ? data.notes : null,
+                close_notes: savedNotes === "" ? null : savedNotes,
             })
             .where(eq(JobOrdersTable.id, job.id))
 
@@ -123,10 +154,7 @@ export async function closeJobAction(jobOrderId: string, input: unknown): Promis
             type: "job_closed",
             from: "ready",
             to: "completed",
-            note:
-                data.method === "ship"
-                    ? `Shipped via ${data.carrier}, tracking ${data.trackingNumber}`
-                    : `Pickup on ${data.pickupDate}`,
+            note: noAddressReason ? `${closeNote}. No shipping address: ${noAddressReason}` : closeNote,
         })
 
         await syncOrderStatus(tx, job.id)

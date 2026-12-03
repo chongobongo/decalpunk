@@ -16,6 +16,7 @@ import {
 } from "@/db/schemaDB"
 import { getCurrentUser } from "@/services/clerk"
 import { CloseJobForm, ReopenJobForm } from "@/features/admin/job-orders/processing/components/CloseJobForms"
+import { addressLines, isCompleteAddress, type ShipTo } from "@/features/admin/job-orders/shipping/shipping-address"
 
 export const dynamic = "force-dynamic"
 
@@ -26,6 +27,30 @@ const protestFont = Protest_Strike({
 
 // An order in one of these states has been paid for
 const PAID_STATUSES: readonly string[] = ["paid", "in_production", "shipped", "completed"]
+
+// The ship-to address as lines, or null when the order has none on file
+function shipLines(link: {
+  ship_name: string | null
+  ship_line1: string | null
+  ship_line2: string | null
+  ship_city: string | null
+  ship_state: string | null
+  ship_zip: string | null
+  ship_country: string | null
+}) {
+  const ship: ShipTo = {
+    fulfillment: "ship",
+    name: link.ship_name,
+    line1: link.ship_line1,
+    line2: link.ship_line2,
+    city: link.ship_city,
+    state: link.ship_state,
+    postalCode: link.ship_zip,
+    country: link.ship_country,
+    phone: null,
+  }
+  return isCompleteAddress(ship) ? addressLines(ship) : null
+}
 
 const dateTime = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
@@ -111,6 +136,14 @@ export default async function CloseForm() {
             job_order_id: OrderItemsTable.job_order_id,
             order_number: OrdersTable.order_number,
             order_status: OrdersTable.status,
+            ship_name: OrdersTable.shipping_name,
+            ship_line1: OrdersTable.shipping_line1,
+            ship_line2: OrdersTable.shipping_line2,
+            ship_city: OrdersTable.shipping_city,
+            ship_state: OrdersTable.shipping_state,
+            ship_zip: OrdersTable.shipping_postal_code,
+            ship_country: OrdersTable.shipping_country,
+            fulfillment: OrdersTable.fulfillment_method,
             customer: sql<string>`coalesce(${OrdersTable.customer_name}, ${UsersTable.name}, 'Customer')`,
             email: sql<string>`coalesce(${OrdersTable.customer_email}, ${UsersTable.email}, '')`,
           })
@@ -181,7 +214,13 @@ export default async function CloseForm() {
 
                 <hr />
 
-                <CloseJobForm jobOrderId={job.id} hasCustomer={Boolean(link?.email)} blockedReason={blocked} />
+                <CloseJobForm
+                  jobOrderId={job.id}
+                  hasCustomer={Boolean(link?.email)}
+                  blockedReason={blocked}
+                  addressLines={link ? shipLines(link) : null}
+                  defaultMethod={link?.fulfillment ?? "ship"}
+                />
               </article>
             )
           })

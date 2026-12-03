@@ -1,7 +1,7 @@
 "use client"
 
 // features/admin/job-orders/processing/components/CloseJobForms.tsx
-// The close form (ship or pickup) and the reopen form for the Close tab.
+// The close form (ship or pickup) and the reopen form.
 
 import { useState, useTransition, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
@@ -18,26 +18,42 @@ export function CloseJobForm({
     jobOrderId,
     hasCustomer,
     blockedReason,
+    addressLines = null,
+    defaultMethod = "ship",
 }: {
     jobOrderId: string
     hasCustomer: boolean // a customer email is on file, so we can notify them
     blockedReason?: string | null
+    addressLines?: string[] | null // the ship-to address, or null when there is none on file
+    defaultMethod?: "ship" | "pickup" // which one the form starts on: the order's own choice
 }) {
     const router = useRouter()
     const [pending, startTransition] = useTransition()
-    const [method, setMethod] = useState<"ship" | "pickup">("ship")
+    const [method, setMethod] = useState<"ship" | "pickup">(defaultMethod)
     const [carrier, setCarrier] = useState("")
     const [trackingNumber, setTrackingNumber] = useState("")
     const [pickupDate, setPickupDate] = useState("")
     const [notes, setNotes] = useState("")
     const [notify, setNotify] = useState(hasCustomer)
+    const [bypass, setBypass] = useState(false)
+    const [bypassReason, setBypassReason] = useState("")
+
+    // A job that ships needs an address, or a reason it is being closed without one
+    const noAddress = method === "ship" && !addressLines
+    const missingReason = noAddress && (!bypass || bypassReason.trim().length < 3)
 
     function submit(event: FormEvent) {
         event.preventDefault()
         const shared = { notes, notifyCustomer: notify && hasCustomer }
         const payload =
             method === "ship"
-                ? { method, carrier, trackingNumber, ...shared }
+                ? {
+                      method,
+                      carrier,
+                      trackingNumber,
+                      addressBypassReason: noAddress && bypass ? bypassReason : "",
+                      ...shared,
+                  }
                 : { method, pickupDate, ...shared }
 
         startTransition(async () => {
@@ -115,6 +131,46 @@ export function CloseJobForm({
                 </div>
             )}
 
+            {/* Where it ships, or a way past a missing address */}
+            {method === "ship" ? (
+                addressLines ? (
+                    <div className="rounded-md border bg-slate-50 p-3 text-sm">
+                        <p className="font-medium">Ships to</p>
+                        <address className="mt-1 not-italic">
+                            {addressLines.map((line, index) => (
+                                <span key={index} className="block">
+                                    {line}
+                                </span>
+                            ))}
+                        </address>
+                    </div>
+                ) : (
+                    <div className="flex flex-col gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                        <p className="font-medium">No shipping address is on file for this job.</p>
+                        <p>Add one before shipping. Or close it anyway, and say why.</p>
+                        <label className="flex items-center gap-2">
+                            <input type="checkbox" checked={bypass} onChange={(e) => setBypass(e.target.checked)} />
+                            Close without an address
+                        </label>
+                        {bypass ? (
+                            <div className="flex flex-col gap-1.5">
+                                <label htmlFor={`bypass-${jobOrderId}`} className={labelClass}>
+                                    Why is it being closed without an address?
+                                </label>
+                                <input
+                                    id={`bypass-${jobOrderId}`}
+                                    value={bypassReason}
+                                    onChange={(e) => setBypassReason(e.target.value)}
+                                    maxLength={300}
+                                    className={inputClass}
+                                    autoComplete="off"
+                                />
+                            </div>
+                        ) : null}
+                    </div>
+                )
+            ) : null}
+
             <div className="flex flex-col gap-1.5">
                 <label htmlFor={`notes-${jobOrderId}`} className={labelClass}>
                     Notes (optional)
@@ -144,7 +200,7 @@ export function CloseJobForm({
             {blockedReason ? <p className="rounded-md bg-red-50 p-3 text-sm text-red-800">{blockedReason}</p> : null}
 
             <div>
-                <Button type="submit" disabled={pending || Boolean(blockedReason)}>
+                <Button type="submit" disabled={pending || Boolean(blockedReason) || missingReason}>
                     {pending ? "Closing..." : "Close job"}
                 </Button>
             </div>

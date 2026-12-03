@@ -14,6 +14,7 @@ import {
     UsersTable,
 } from "@/db/schemaDB"
 import { PAID_STATUSES } from "./job-helpers"
+import { addressLines, isCompleteAddress, type ShipTo } from "@/features/admin/job-orders/shipping/shipping-address"
 
 export type JobContext = {
     job: {
@@ -34,6 +35,8 @@ export type JobContext = {
         email: string
         paymentStatus: string
         dueDate: string | null
+        addressLines: string[] | null // the ship-to address, or null when there is none on file
+        fulfillment: "ship" | "pickup" | null // how the order leaves the shop, when it was chosen
     } | null
     items: {
         id: string
@@ -91,6 +94,14 @@ export async function getJobCloseContext(jobOrderId: string): Promise<JobContext
             email: sql<string>`coalesce(${OrdersTable.customer_email}, ${UsersTable.email}, '')`,
             paymentStatus: OrdersTable.payment_status,
             dueDate: OrdersTable.due_date,
+            shipName: OrdersTable.shipping_name,
+            shipLine1: OrdersTable.shipping_line1,
+            shipLine2: OrdersTable.shipping_line2,
+            shipCity: OrdersTable.shipping_city,
+            shipState: OrdersTable.shipping_state,
+            shipZip: OrdersTable.shipping_postal_code,
+            shipCountry: OrdersTable.shipping_country,
+            fulfillment: OrdersTable.fulfillment_method,
         })
         .from(OrderItemsTable)
         .innerJoin(OrdersTable, eq(OrderItemsTable.order_id, OrdersTable.id))
@@ -112,6 +123,36 @@ export async function getJobCloseContext(jobOrderId: string): Promise<JobContext
 
     const orderPaid = link ? PAID_STATUSES.includes(link.status) : true
 
+    const order = link
+        ? {
+              number: link.number,
+              status: link.status,
+              customer: link.customer,
+              email: link.email,
+              paymentStatus: link.paymentStatus,
+              dueDate: link.dueDate,
+              fulfillment: link.fulfillment,
+              addressLines: isCompleteAddress({
+                  line1: link.shipLine1,
+                  city: link.shipCity,
+                  state: link.shipState,
+                  postalCode: link.shipZip,
+              })
+                  ? addressLines({
+                        fulfillment: "ship",
+                        name: link.shipName,
+                        line1: link.shipLine1,
+                        line2: link.shipLine2,
+                        city: link.shipCity,
+                        state: link.shipState,
+                        postalCode: link.shipZip,
+                        country: link.shipCountry,
+                        phone: null,
+                    })
+                  : null,
+          }
+        : null
+
     return {
         job: {
             id: job.id,
@@ -124,7 +165,7 @@ export async function getJobCloseContext(jobOrderId: string): Promise<JobContext
             pickupDate: job.pickup_date,
             closeNotes: job.close_notes,
         },
-        order: link ?? null,
+        order,
         items,
         checks: {
             allSent: items.length > 0 && items.every((i) => i.stage != null),

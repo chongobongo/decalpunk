@@ -104,6 +104,10 @@ export async function getLinkedOrder(tx: Tx, jobOrderId: string) {
             due_date: OrdersTable.due_date,
             customer_name: OrdersTable.customer_name,
             customer_email: OrdersTable.customer_email,
+            shipping_line1: OrdersTable.shipping_line1,
+            shipping_city: OrdersTable.shipping_city,
+            shipping_state: OrdersTable.shipping_state,
+            shipping_postal_code: OrdersTable.shipping_postal_code,
         })
         .from(OrderItemsTable)
         .innerJoin(OrdersTable, eq(OrderItemsTable.order_id, OrdersTable.id))

@@ -427,6 +427,8 @@ export default async function ProcessingPage({ params }: { params: Promise<{ id:
                             jobOrderId={job.id}
                             hasCustomer={Boolean(order?.email)}
                             blockedReason={context.blockedReason}
+                            addressLines={order?.addressLines ?? null}
+                            defaultMethod={order?.fulfillment ?? "ship"}
                         />
                     </div>
                 ) : job.status === "completed" ? (
