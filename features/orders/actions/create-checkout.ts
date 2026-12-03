@@ -57,7 +57,7 @@ export async function createCheckout(input: unknown) {
 const order = await db.transaction(async (tx) => {
   const [o] = await tx
     .insert(OrdersTable)
-    .values({ user_id: userId, total_cents: totalCents })
+    .values({ user_id: userId, total_cents: totalCents, fulfillment_method: "ship" })
     .returning()
   if (!o) throw new Error("Failed to create order")
 
@@ -100,6 +100,9 @@ const order = await db.transaction(async (tx) => {
             },
           },
         })),
+        // Every online order ships, so Stripe collects a US shipping address and a phone number
+        shipping_address_collection: { allowed_countries: ["US"] },
+        phone_number_collection: { enabled: true },
         success_url: `${origin}/orders/${order.id}?paid=1`,
         cancel_url: `${origin}/cart`,
       },
