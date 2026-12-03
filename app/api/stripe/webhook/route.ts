@@ -7,6 +7,42 @@ import { fulfillOrder } from "@/features/orders/fulfill-order"
 import { expireJobOrderListCache } from "@/features/admin/job-orders/orders-list/db/cache/job-order-list-cache"
 
 
+type ShippingDetails =
+  | {
+      name?: string | null
+      address?: {
+        line1?: string | null
+        line2?: string | null
+        city?: string | null
+        state?: string | null
+        postal_code?: string | null
+        country?: string | null
+      } | null
+    }
+  | null
+  | undefined
+
+// Stripe keeps the shipping address in one of two places, depending on the API version
+function shippingFrom(session: Stripe.Checkout.Session) {
+  const loose = session as unknown as {
+    collected_information?: { shipping_details?: ShippingDetails } | null
+    shipping_details?: ShippingDetails
+  }
+  const details = loose.collected_information?.shipping_details ?? loose.shipping_details
+  const address = details?.address
+
+  return {
+    shipping_name: details?.name ?? null,
+    shipping_line1: address?.line1 ?? null,
+    shipping_line2: address?.line2 ?? null,
+    shipping_city: address?.city ?? null,
+    shipping_state: address?.state ?? null,
+    shipping_postal_code: address?.postal_code ?? null,
+    shipping_country: address?.country ?? null,
+    customer_phone: session.customer_details?.phone ?? null,
+  }
+}
+
 export async function POST(req: Request) {
   const body = await req.text()
   const sig = req.headers.get("stripe-signature")
@@ -44,11 +80,16 @@ event = getStripe().webhooks.constructEvent(body, sig, process.env.STRIPE_WEBHOO
         } else {
           if (order.status === "pending") {
             if (s.amount_total === order.total_cents) {
+              const shipping = shippingFrom(s)
+              if (!shipping.shipping_line1) console.warn("WEBHOOK: paid order has no shipping address:", orderId)
               await db
                 .update(OrdersTable)
                 .set({
                   status: "paid",
+                  payment_status: "paid",
+                  payment_method: "stripe",
                   paid_at: new Date(),
+                  ...shipping,
                   stripe_payment_intent_id: typeof s.payment_intent === "string" ? s.payment_intent : null,
                 })
                 .where(and(eq(OrdersTable.id, orderId), eq(OrdersTable.status, "pending")))

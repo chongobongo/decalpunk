@@ -7,6 +7,8 @@ import { Protest_Strike } from "next/font/google"
 import { getCurrentUser } from "@/services/clerk"
 import { getAdminMetrics } from "@/features/admin/dashboard/db/get-metrics"
 import { StatCard } from "@/features/admin/dashboard/components/StatCard"
+import { Button } from "@/components/ui/button"
+import { CreateUserDialog } from "@/features/admin/users/components/CreateUserDialog"
 
 export const dynamic = "force-dynamic"
 
@@ -41,9 +43,22 @@ export default async function AdminPage() {
   return (
     <main className="flex flex-1 flex-col bg-stone-100">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 p-4 sm:p-6">
-        <header>
-          <h1 className={`${protestFont.className} text-3xl sm:text-4xl`}>Admin</h1>
-          <p className="mt-1 text-sm text-muted-foreground">How the shop is doing right now.</p>
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className={`${protestFont.className} text-3xl sm:text-4xl`}>Admin</h1>
+            <p className="mt-1 text-sm text-muted-foreground">How the shop is doing right now.</p>
+          </div>
+          {/* The two buttons sit together at the right, instead of being spread across the header */}
+          <div className="flex flex-wrap items-start gap-3">
+            <CreateUserDialog />
+            <Button asChild className="mt-6 bg-green-600 hover:bg-green-500">
+              <Link href="/admin/financial">
+                <h3 className="text-white text-xl font-bold">
+                  Financial
+                </h3>
+              </Link>
+            </Button>
+          </div>
         </header>
 
         <section className="flex flex-col gap-3">

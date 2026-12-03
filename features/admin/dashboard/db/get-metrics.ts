@@ -11,15 +11,14 @@ import {
     OrdersTable,
 } from "@/db/schemaDB"
 
-// Sales count orders that were paid for. Pending, cancelled and refunded orders are left out.
-const SALES_STATUSES = ["paid", "in_production", "shipped", "completed"] as const
+// Sales count orders whose payment status is paid. Unpaid, comped and refunded orders are left out.
 
 const DAY = 24 * 60 * 60 * 1000
 
 type Sales = { orders: number; cents: number }
 
 async function salesSince(since?: Date): Promise<Sales> {
-    const paid = inArray(OrdersTable.status, [...SALES_STATUSES])
+    const paid = eq(OrdersTable.payment_status, "paid")
     const [row] = await db
         .select({
             orders: count(),

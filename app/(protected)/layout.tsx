@@ -47,13 +47,10 @@ async function ProtectedNavbar() {
 
                 {/* Desktop nav links */}
                 <ul className={`hidden lg:flex flex-row gap-4 ml-20 text-amber-300 ${protestFont.className}`}>
-                    <li><Link href="/stickers" className="hover:text-white transition-colors">Stickers</Link></li>
-                    <li><Link href="/labels" className="hover:text-white transition-colors">Labels</Link></li>
-                    <li><Link href="/materials" className="hover:text-white transition-colors">Materials</Link></li>
                     {isAdmin && (
                         <li>
                             <Link href="/admin" className="hover:text-white transition-colors">
-                                Admin Panel
+                                <h1 className="text-2xl">Admin</h1>
                             </Link>
                         </li>
                     )}
@@ -94,10 +91,14 @@ async function ProtectedNavbar() {
                 </div>
 
                 {/* Auth area */}
-                <div className="hidden lg:flex justify-end items-center gap-4 ml-auto h-full">
+                <div className="hidden lg:flex text-xl justify-end items-center gap-4 ml-auto h-full">
                     <Link
                         className="text-white hover:bg-accent/10 flex items-center px-2"
                         href="/admin/job-orders">Job Orders
+                    </Link>
+                    <Link
+                        className="text-white hover:bg-accent/10 flex items-center px-2"
+                        href="/admin/printers">Printers
                     </Link>
                     <Link
                         className="text-white hover:bg-accent/10 flex items-center px-2"
@@ -132,7 +133,8 @@ export default function ProtectedLayout({
     children: React.ReactNode
 }>) {
     return (
-        <section>
+        // flex-1 lets the section fill the screen below the navbar, so a page can fill it with flex-1 too
+        <section className="flex min-h-0 flex-1 flex-col">
             <ProtectedNavbar />
             {children}
         </section>

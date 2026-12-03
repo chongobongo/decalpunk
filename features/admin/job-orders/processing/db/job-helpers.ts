@@ -38,8 +38,8 @@ export const STAGE_LABEL: Record<ProcessingStatus, string> = {
     reprint: "Reprint",
 }
 
-// An order in one of these states has been paid for
-export const PAID_STATUSES: readonly string[] = ["paid", "in_production", "shipped", "completed"]
+// An order in one of these states has been accepted for production: paid, or an admin order (open) to be paid later
+export const PAID_STATUSES: readonly string[] = ["paid", "open", "in_production", "shipped", "completed"]
 
 export const isUuid = (value: string) => z.string().uuid().safeParse(value).success
 
@@ -100,6 +100,14 @@ export async function getLinkedOrder(tx: Tx, jobOrderId: string) {
             status: OrdersTable.status,
             user_id: OrdersTable.user_id,
             order_number: OrdersTable.order_number,
+            payment_status: OrdersTable.payment_status,
+            due_date: OrdersTable.due_date,
+            customer_name: OrdersTable.customer_name,
+            customer_email: OrdersTable.customer_email,
+            shipping_line1: OrdersTable.shipping_line1,
+            shipping_city: OrdersTable.shipping_city,
+            shipping_state: OrdersTable.shipping_state,
+            shipping_postal_code: OrdersTable.shipping_postal_code,
         })
         .from(OrderItemsTable)
         .innerJoin(OrdersTable, eq(OrderItemsTable.order_id, OrdersTable.id))
@@ -129,7 +137,9 @@ export async function syncOrderStatus(tx: Tx, jobOrderId: string) {
         statuses.some((s) => s === "completed")
     const started = statuses.some((s) => s === "in_production" || s === "ready" || s === "completed")
 
-    const next: OrderStatus = finished ? "completed" : started ? "in_production" : "paid"
+    // An order that has not started stays where it was: paid, or open for an admin order
+    const waiting: OrderStatus = order.status === "open" ? "open" : "paid"
+    const next: OrderStatus = finished ? "completed" : started ? "in_production" : waiting
     if (next !== order.status) {
         await tx.update(OrdersTable).set({ status: next }).where(eq(OrdersTable.id, order.id))
     }

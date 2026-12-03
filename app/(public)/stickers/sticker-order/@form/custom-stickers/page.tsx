@@ -1,4 +1,4 @@
-// Custom Stickers Page - Decal Punk
+// Custom Stickers Page - Public - Decal Punk
 // app\(public)\stickers\sticker-order\@form\custom-stickers\page.tsx
 
 import { CustomStickerForm } from '@/features/products/custom-stickers/components/CustomStickerForm'

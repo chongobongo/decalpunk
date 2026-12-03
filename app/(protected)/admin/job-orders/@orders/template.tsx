@@ -10,7 +10,7 @@ import { usePathname } from "next/navigation"
 // Absolute paths, so the links and the active underline work from any page
 const tabLinks = [
     { href: "/admin/job-orders", label: "Open" },
-    { href: "/admin/job-orders/processing", label: "Production" },
+    { href: "/admin/job-orders/processing", label: "Processing" },
     { href: "/admin/job-orders/close", label: "Close" },
 ]
 
@@ -23,8 +23,9 @@ function isActive(path: string, href: string) {
 export default function Template({ children }: { children: React.ReactNode }) {
     const path = usePathname()
 
+    // A fixed width keeps the panel the same size whether or not there are orders
     return (
-        <div className="h-full bg-amber-100">
+        <div className="h-full w-[24rem] max-w-[40vw] bg-amber-100">
             <h3 className="mt-4 text-center text-2xl font-bold">Job Orders</h3>
             <ul id="materialsLinks" className="flex flex-row flex-wrap gap-4 px-4 pt-2">
                 {tabLinks.map((link) => (
@@ -36,7 +37,7 @@ export default function Template({ children }: { children: React.ReactNode }) {
                                     layoutId="underline"
                                 />
                             )}
-                            <div className="mt-1.5 w-20 text-center">
+                            <div className="mt-1.5 min-w-20 px-2 text-center">
                                 <h3>{link.label}</h3>
                             </div>
                         </Link>
